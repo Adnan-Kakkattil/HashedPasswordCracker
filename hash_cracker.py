@@ -10,7 +10,7 @@ import passlib.hash as phash
 import re
 import os
 import sys
-from typing import Optional, Tuple, Dict, List
+from typing import Optional, Tuple, Dict, List, Iterable, Callable
 from pathlib import Path
 
 
@@ -134,15 +134,26 @@ class HashCracker:
         
         return words
     
-    def crack(self, hash_string: str, hash_type: Optional[str] = None, 
-              wordlist: Optional[List[str]] = None) -> Optional[str]:
+    def crack(
+        self,
+        hash_string: str,
+        hash_type: Optional[str] = None,
+        wordlist: Optional[Iterable[str]] = None,
+        *,
+        verbose: bool = True,
+        progress_every: int = 10000,
+        progress_callback: Optional[Callable[[int], None]] = None,
+    ) -> Optional[str]:
         """
         Crack a hash using wordlist
         
         Args:
             hash_string: The hash to crack
             hash_type: Specific hash type (if None, will auto-identify)
-            wordlist: Optional list of words to try (if None, uses file)
+            wordlist: Optional iterable of words to try (if None, uses file)
+            verbose: Print progress and informational messages
+            progress_every: Call progress_callback every N attempts
+            progress_callback: Optional callback receiving attempts count
             
         Returns:
             Cracked password if found, None otherwise
@@ -155,10 +166,13 @@ class HashCracker:
             if not possible_types or possible_types[0] == 'unknown':
                 raise ValueError(f"Could not identify hash type: {hash_string}")
             hash_type = possible_types[0]
-            if len(possible_types) > 1:
-                print(f"Identified hash type: {hash_type} (also possible: {', '.join(possible_types[1:])})")
-            else:
-                print(f"Identified hash type: {hash_type}")
+            if verbose:
+                if len(possible_types) > 1:
+                    print(
+                        f"Identified hash type: {hash_type} (also possible: {', '.join(possible_types[1:])})"
+                    )
+                else:
+                    print(f"Identified hash type: {hash_type}")
         
         # Get wordlist
         if wordlist is None:
@@ -170,27 +184,45 @@ class HashCracker:
         self.attempts = 0
         
         # Try cracking with identified hash type
-        print(f"Attempting to crack {hash_type} hash...")
-        print(f"Trying {len(wordlist)} passwords from wordlist...")
+        total = None
+        try:
+            total = len(wordlist)  # type: ignore[arg-type]
+        except Exception:
+            total = None
+
+        if verbose:
+            print(f"Attempting to crack {hash_type} hash...")
+            if total is not None:
+                print(f"Trying {total} passwords from wordlist...")
+            else:
+                print("Trying passwords from wordlist...")
         
         for word in wordlist:
             self.attempts += 1
             
             # Show progress every 10000 attempts
-            if self.attempts % 10000 == 0:
-                print(f"Attempted {self.attempts} passwords...", end='\r')
+            if progress_every > 0 and self.attempts % progress_every == 0:
+                if progress_callback is not None:
+                    try:
+                        progress_callback(self.attempts)
+                    except Exception:
+                        pass
+                if verbose:
+                    print(f"Attempted {self.attempts} passwords...", end='\r')
             
             try:
                 if self._verify_hash(word, hash_string, hash_type):
                     self.cracked = True
                     self.password = word
-                    print(f"\n[+] Password found after {self.attempts} attempts!")
+                    if verbose:
+                        print(f"\n[+] Password found after {self.attempts} attempts!")
                     return word
             except Exception as e:
                 # Skip errors and continue
                 continue
         
-        print(f"\n[-] Password not found in wordlist after {self.attempts} attempts")
+        if verbose:
+            print(f"\n[-] Password not found in wordlist after {self.attempts} attempts")
         return None
     
     def _verify_hash(self, password: str, hash_string: str, hash_type: str) -> bool:
@@ -301,7 +333,7 @@ class HashCracker:
                     # NTLM is actually MD4, but Python doesn't have MD4
                     # This is a simplified check
                     md4_hash = hashlib.new('md4', password.encode('utf-16le')).hexdigest()
-                    return md4_hash == hash_string
+                    return md4_hash.lower() == hash_string_clean
                 except:
                     return False
             

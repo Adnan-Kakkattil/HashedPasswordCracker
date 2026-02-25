@@ -11,3 +11,8 @@ __pycache__/
 *.pywzzz
 *.pyzzzz
 *.pywzzzz
+uploads/
+.venv/
+venv/
+env/
+.env

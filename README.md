@@ -70,6 +70,22 @@ python main.py --file hashes.txt --wordlist wordlist.txt --output results.txt
 
 The hash file should contain one hash per line (comments starting with # are ignored).
 
+### Web UI
+
+Start the web interface:
+
+```bash
+python app.py
+```
+
+Then open `http://127.0.0.1:5000`.
+
+Production serving (Windows-friendly) with Waitress:
+
+```bash
+waitress-serve --host=0.0.0.0 --port=8000 app:app
+```
+
 ## Command Line Options
 
 ```
